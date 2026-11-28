@@ -100,16 +100,25 @@ class SessionTestCase(unittest.TestCase):
             self.assertEqual(display_name(account), 'cuenta@gmail.com')
 
     @with_transaction()
-    def test_web_session_requires_an_active_account(self):
+    def test_web_session_after_password_removal_or_deactivation(self):
         WebUser = Pool().get('web.user')
+        Session = Pool().get('www.session')
         account = self.account()
-        with self.serving(account=account, session_id='one'):
-            self.assertEqual(current_user(), account)
-        WebUser.write([account], {'password': None})
-        with self.serving(account=account, session_id='two'):
-            self.assertEqual(current_user(), account)
-        WebUser.write([account], {'active': False})
-        with self.serving(account=account, session_id='three'):
+        browser = self.browser(account)
+        request = SimpleNamespace(
+            user_id=None, cookies={'session_id': browser.session_id})
+        with Transaction().set_context(site=browser.site.id):
+            with Transaction().set_context(voyager_context=VoyagerContext(
+                        request=request, session=Session.get(request))):
+                self.assertEqual(current_user(), account)
+            WebUser.write([account], {'password': None})
+            with Transaction().set_context(voyager_context=VoyagerContext(
+                        request=request, session=Session.get(request))):
+                self.assertIsNone(current_user())
+
+        WebUser.write([account], {'password': PASSWORD})
+        with self.serving(account=account):
+            WebUser.write([account], {'active': False})
             self.assertIsNone(current_user())
 
     @with_transaction()
