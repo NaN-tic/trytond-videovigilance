@@ -13,7 +13,7 @@ class SecretKeyError(ValidationError):
 
 
 def _fernet():
-    key = config.get('videovigilance', 'secret_key')
+    key = config.get('cryptography', 'fernet_key')
     if not key:
         raise SecretKeyError(gettext('videovigilance.msg_secret_key_missing'))
     try:

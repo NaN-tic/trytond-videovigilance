@@ -18,7 +18,7 @@ grants access to cameras belonging to its location; replacing or revoking it doe
 other locations. See doc/service_api.md for the API and upgrade instructions.
 
 Service tokens belong to locations and are stored encrypted with `cryptography.fernet`,
-using the same `[videovigilance] secret_key` as camera passwords. The database stores only
+using the same `[cryptography] fernet_key` as camera passwords. The database stores only
 the encrypted token (`<location id>.<secret>`); `TRYTON_API_TOKEN` remains the original
 token. Service notifications use the location's optional service language, or the configured
 default when it is unset.

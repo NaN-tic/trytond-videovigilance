@@ -29,13 +29,13 @@
             <field name="text">The end of the event cannot be earlier than its start.</field>
         </record>
         <record model="ir.message" id="msg_secret_key_missing">
-            <field name="text">The encryption key is missing: define secret_key in the [videovigilance] section of trytond.conf.</field>
+            <field name="text">The encryption key is missing: define fernet_key in the [cryptography] section of trytond.conf.</field>
         </record>
         <record model="ir.message" id="msg_secret_key_invalid">
-            <field name="text">The encryption key secret_key of trytond.conf is not valid (a Fernet key is required).</field>
+            <field name="text">The encryption key fernet_key of trytond.conf is not valid (a Fernet key is required).</field>
         </record>
         <record model="ir.message" id="msg_secret_key_mismatch">
-            <field name="text">The password cannot be decrypted: the key secret_key is not the one used to store it.</field>
+            <field name="text">The password cannot be decrypted: the key fernet_key is not the one used to store it.</field>
         </record>
     </data>
 </tryton>
