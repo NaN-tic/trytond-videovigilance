@@ -337,16 +337,16 @@ class CameraTestCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.had_section = config.has_section('videovigilance')
+        cls.had_section = config.has_section('cryptography')
         if not cls.had_section:
-            config.add_section('videovigilance')
-        cls.secret_key = config.get('videovigilance', 'secret_key', default='')
+            config.add_section('cryptography')
+        cls.secret_key = config.get('cryptography', 'fernet_key', default='')
         if cls.had_section:
-            cls.addClassCleanup(config.set, 'videovigilance', 'secret_key', cls.secret_key)
+            cls.addClassCleanup(config.set, 'cryptography', 'fernet_key', cls.secret_key)
         else:
-            cls.addClassCleanup(config.remove_section, 'videovigilance')
+            cls.addClassCleanup(config.remove_section, 'cryptography')
         cls.fernet_key = Fernet.generate_key()
-        config.set('videovigilance', 'secret_key', cls.fernet_key.decode())
+        config.set('cryptography', 'fernet_key', cls.fernet_key.decode())
         activate_module('videovigilance')
 
     @with_transaction()
@@ -1057,15 +1057,15 @@ class ServiceRoutesTestCase(RouteTestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.had_section = config.has_section('videovigilance')
+        cls.had_section = config.has_section('cryptography')
         if not cls.had_section:
-            config.add_section('videovigilance')
-        cls.secret_key = config.get('videovigilance', 'secret_key', default='')
+            config.add_section('cryptography')
+        cls.secret_key = config.get('cryptography', 'fernet_key', default='')
         if cls.had_section:
-            cls.addClassCleanup(config.set, 'videovigilance', 'secret_key', cls.secret_key)
+            cls.addClassCleanup(config.set, 'cryptography', 'fernet_key', cls.secret_key)
         else:
-            cls.addClassCleanup(config.remove_section, 'videovigilance')
-        config.set('videovigilance', 'secret_key', Fernet.generate_key().decode())
+            cls.addClassCleanup(config.remove_section, 'cryptography')
+        config.set('cryptography', 'fernet_key', Fernet.generate_key().decode())
         cls.folder = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.folder, True)
         cls.addClassCleanup(setattr, live, 'DIR', live.DIR)
