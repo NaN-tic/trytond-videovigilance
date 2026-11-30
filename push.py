@@ -28,7 +28,7 @@ def local_time(value, fmt='%d/%m %H:%M:%S'):
 
 def snapshot_token(message_id):
     """Sign the URL for a notice snapshot (derived from the secret key)."""
-    key = config.get('videovigilance', 'secret_key')
+    key = config.get('cryptography', 'fernet_key')
     return hmac.new(key.encode(), f'snapshot:{message_id}'.encode(),
         hashlib.sha256).hexdigest()[:40]
 

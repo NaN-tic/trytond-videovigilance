@@ -48,7 +48,7 @@ Authorization: Bearer LOCATION_SERVICE_TOKEN
   movement commands. A request naming a camera from another location returns 404.
   Mixed-location heartbeat/poll requests are rejected before any camera or mailbox is updated.
 * Service tokens are encrypted at rest with `cryptography.fernet`, through `secret.py`, using
-  `[videovigilance] secret_key` in `trytond.conf` (the same key as camera passwords). Keep the
+  `[cryptography] fernet_key` in `trytond.conf` (the same key as camera passwords). Keep the
   key in protected backups separately from the database; replacing it prevents recovery of
   existing credentials.
 * The location stores only the Fernet-encrypted token, formatted `<location id>.<secret>`; the
