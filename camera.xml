@@ -25,6 +25,14 @@
             <field name="name">Notices Web App</field>
             <field name="wiz_name">videovigilance.open_web</field>
         </record>
+        <record model="ir.action-res.group" id="wizard_open_web_group_admin">
+            <field name="action" ref="wizard_open_web"/>
+            <field name="group" ref="group_admin"/>
+        </record>
+        <record model="ir.action-res.group" id="wizard_open_web_group_reader">
+            <field name="action" ref="wizard_open_web"/>
+            <field name="group" ref="group_reader"/>
+        </record>
         <menuitem action="wizard_open_web" parent="menu_videovigilance" id="menu_open_web" sequence="5"/>
         <record model="ir.ui.menu-res.group" id="menu_open_web_group_admin">
             <field name="menu" ref="menu_open_web"/>
@@ -98,6 +106,15 @@
         <record model="ir.action.wizard" id="wizard_camera_open_alarms">
             <field name="name">Camera Notices</field>
             <field name="wiz_name">videovigilance.camera.open_alarms</field>
+            <field name="model">videovigilance.camera</field>
+        </record>
+        <record model="ir.action-res.group" id="wizard_camera_open_alarms_group_admin">
+            <field name="action" ref="wizard_camera_open_alarms"/>
+            <field name="group" ref="group_admin"/>
+        </record>
+        <record model="ir.action-res.group" id="wizard_camera_open_alarms_group_reader">
+            <field name="action" ref="wizard_camera_open_alarms"/>
+            <field name="group" ref="group_reader"/>
         </record>
         <record model="ir.model.button" id="camera_open_alarms_button">
             <field name="model">videovigilance.camera</field>
@@ -182,6 +199,7 @@
         <record model="ir.action.wizard" id="wizard_location_service_token">
             <field name="name">Show Service Token</field>
             <field name="wiz_name">videovigilance.location.show_service_token</field>
+            <field name="model">videovigilance.location</field>
         </record>
         <record model="ir.action-res.group" id="wizard_location_service_token_group_admin">
             <field name="action" ref="wizard_location_service_token"/>
