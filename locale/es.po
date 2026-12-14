@@ -1355,6 +1355,10 @@ msgctxt "model:ir.message,text:msg_location_required"
 msgid "Select a location to show its service token."
 msgstr "Selecciona una ubicación para mostrar su credencial del servicio."
 
+msgctxt "model:ir.message,text:msg_camera_required"
+msgid "Select a camera to open its notices."
+msgstr "Selecciona una cámara para abrir sus avisos."
+
 msgctxt "wizard_button:videovigilance.location.show_service_token,start,end:"
 msgid "Close"
 msgstr "Cerrar"

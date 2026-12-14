@@ -106,7 +106,8 @@
         <record model="ir.action.wizard" id="wizard_camera_open_alarms">
             <field name="name">Camera Notices</field>
             <field name="wiz_name">videovigilance.camera.open_alarms</field>
-            <field name="model">videovigilance.camera</field>
+            <!-- The client sends the active record on execute, not on create. -->
+            <field name="model" eval="None"/>
         </record>
         <record model="ir.action-res.group" id="wizard_camera_open_alarms_group_admin">
             <field name="action" ref="wizard_camera_open_alarms"/>
@@ -199,7 +200,7 @@
         <record model="ir.action.wizard" id="wizard_location_service_token">
             <field name="name">Show Service Token</field>
             <field name="wiz_name">videovigilance.location.show_service_token</field>
-            <field name="model">videovigilance.location</field>
+            <field name="model" eval="None"/>
         </record>
         <record model="ir.action-res.group" id="wizard_location_service_token_group_admin">
             <field name="action" ref="wizard_location_service_token"/>
