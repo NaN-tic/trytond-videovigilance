@@ -24,6 +24,7 @@ import trytond.config as config
 from cryptography.fernet import Fernet
 from dominate.tags import div
 from trytond.exceptions import UserError
+from trytond.i18n import gettext
 from trytond.model.exceptions import (
     AccessButtonError, AccessError, RequiredValidationError, ValidationError)
 from trytond.modules.company.tests import create_company, set_company
@@ -477,8 +478,10 @@ class CameraTestCase(unittest.TestCase):
         context = {'active_model': Location.__name__, 'active_id': location.id,
             'active_ids': [location.id], '_check_access': True}
         with Transaction().set_user(reader.id), Transaction().set_context(context):
+            session_id, start, _ = Wizard.create()
             with self.assertRaises(AccessError):
-                Wizard.create()
+                Wizard.execute(session_id, {}, start)
+            Wizard.delete(session_id)
         with Transaction().set_user(admin), Transaction().set_context(context):
             session_id, _, _ = Wizard.create()
             view = Wizard.execute(session_id, {}, 'start')['view']
@@ -1022,14 +1025,22 @@ class OpenWebTestCase(unittest.TestCase):
         activate_module('videovigilance')
 
     def open(self):
-        Wizard = Pool().get('videovigilance.open_web', type='wizard')
-        session_id, _, _ = Wizard.create()
-        return Wizard.execute(session_id, {}, 'open')
+        pool = Pool()
+        Wizard = pool.get('videovigilance.open_web', type='wizard')
+        group = pool.get('ir.model.data').get_id('videovigilance', 'group_reader')
+        reader, = pool.get('res.user').create([{
+                    'name': 'Reader', 'login': 'reader-web',
+                    'groups': [('add', [group])]}])
+        with Transaction().set_user(reader.id):
+            session_id, start, _ = Wizard.create()
+            return Wizard.execute(session_id, {}, start)
 
     @with_transaction()
     def test_without_a_web_app_it_says_so_instead_of_opening_a_blank_page(self):
-        with self.assertRaises(UserError):
+        with self.assertRaises(UserError) as error:
             self.open()
+        self.assertEqual(error.exception.message,
+            gettext('videovigilance.msg_web_not_configured'))
 
     @with_transaction()
     def test_it_opens_the_address_of_the_web_app(self):
