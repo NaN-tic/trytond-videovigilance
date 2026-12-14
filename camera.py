@@ -436,11 +436,6 @@ class ShowServiceToken(Wizard):
             Button("Close", 'end', 'tryton-close', default=True),
             ])
 
-    @classmethod
-    def create(cls):
-        cls.check_access()
-        return super().create()
-
     def default_start(self, fields):
         Location = Pool().get('videovigilance.location')
         location_id = Transaction().context.get('active_id')
@@ -467,9 +462,11 @@ class OpenAlarms(Wizard):
 
     def do_open(self, action):
         from .voyager import application
-        camera = Pool().get('videovigilance.camera')(Transaction().context['active_id'])
+        Camera = Pool().get('videovigilance.camera')
+        if self.model is not Camera or self.record is None:
+            raise UserError(gettext('videovigilance.msg_camera_required'))
         web = application()
         if web is None:
             raise UserError(gettext('videovigilance.msg_web_not_configured'))
-        action['url'] = web.url('camera/%d' % camera.id)
+        action['url'] = web.url('camera/%d' % self.record.id)
         return action, {}
