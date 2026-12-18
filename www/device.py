@@ -86,7 +86,7 @@ class PushSubscribe(Endpoint):
         web_user = web_user_for(user)
         endpoint_hash = hashlib.sha256(self.endpoint.encode()).hexdigest()
         values = {
-            'application': app.id, 'user': web_user.id,
+            'application': app.id, 'user': str(web_user),
             'device': (voyager().request.headers.get('User-Agent', '')[:500]
                 or 'desconocido'),
             'endpoint': self.endpoint, 'endpoint_hash': endpoint_hash,
@@ -123,7 +123,7 @@ class PushUnsubscribe(Endpoint):
         web_user = web_user_for(user)
         with without_check_access():
             Subscription.delete(Subscription.search([
-                        ('application', '=', app.id), ('user', '=', web_user.id),
+                        ('application', '=', app.id), ('user', '=', str(web_user)),
                         ('endpoint_hash', '=',
                             hashlib.sha256(self.endpoint.encode()).hexdigest())]))
         return json_response({'subscribed': False})
