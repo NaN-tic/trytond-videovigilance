@@ -279,7 +279,7 @@ def mark_read(user, message_id):
     with without_check_access():
         unread = Message.search([
                 ('id', '=', message_id), ('application', '=', app.id),
-                ('user', '=', web_user.id), ('read_at', '=', None)])
+                ('user', '=', str(web_user)), ('read_at', '=', None)])
         if unread:
             Message.write(unread, {'read_at': datetime.now()})
 
