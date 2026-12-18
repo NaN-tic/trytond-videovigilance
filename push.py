@@ -161,6 +161,8 @@ class Application(metaclass=PoolMeta):
         eligible = super().eligible_user(user)
         if not eligible or self.code != APPLICATION:
             return eligible
+        if user.__name__ == 'res.user':
+            return has_access(user)
         with without_check_access():
             owners = Pool().get('res.user').search([('web_user', '=', user.id)])
         return not owners or any(has_access(owner) for owner in owners)

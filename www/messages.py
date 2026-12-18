@@ -72,7 +72,7 @@ class Messages(Endpoint):
             Message = Pool().get('notification.web.message')
             with without_check_access():
                 items = Message.search([
-                        ('application', '=', app.id), ('user', '=', web_user.id)],
+                        ('application', '=', app.id), ('user', '=', str(web_user))],
                     order=[('create_date', 'DESC'), ('id', 'DESC')], limit=30)
         with div(id='messages', cls='mb-3 rounded-xl border border-white/10 '
                 'bg-gray-800/60 p-4', **{
