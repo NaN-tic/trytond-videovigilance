@@ -487,7 +487,8 @@ class CameraTestCase(unittest.TestCase):
             view = Wizard.execute(session_id, {}, 'start')['view']
             self.assertEqual(view['defaults']['token'], token)
             Wizard.execute(session_id, {'start': {'token': token}}, 'end')
-            session = pool.get('ir.session.wizard')(session_id)
+            session = pool.get('ir.session.wizard').check(
+                Transaction().user, Wizard.__name__, session_id)
             self.assertNotIn(token, session.data)
             Wizard.delete(session_id)
 
