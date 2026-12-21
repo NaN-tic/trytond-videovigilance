@@ -17,13 +17,17 @@ from .event import STATUS_TYPES, TITLES
 APPLICATION = 'videovigilance'
 
 
-def local_time(value, fmt='%d/%m %H:%M:%S'):
+def local_datetime(value):
     """Convert a naive UTC Tryton datetime to the configured local timezone.
 
     [videovigilance] timezone in trytond.conf; defaults to Europe/Madrid.
     """
     zone = ZoneInfo(config.get('videovigilance', 'timezone', default='Europe/Madrid'))
-    return value.replace(tzinfo=timezone.utc).astimezone(zone).strftime(fmt)
+    return value.replace(tzinfo=timezone.utc).astimezone(zone)
+
+
+def local_time(value, fmt='%d/%m %H:%M:%S'):
+    return local_datetime(value).strftime(fmt)
 
 
 def snapshot_token(message_id):

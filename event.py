@@ -52,6 +52,7 @@ class Event(ModelSQL, ModelView):
             ('service_down', "Detection Service Silent"),
             ('service_up', "Detection Service Recovered")],
         "Type", required=True, readonly=True)
+    type_string = type.translated('type')
     started_at = fields.DateTime("Start", required=True, readonly=True)
     ended_at = fields.DateTime(
         "End", readonly=True,
@@ -97,6 +98,15 @@ class Event(ModelSQL, ModelView):
                 'videovigilance.msg_event_period_invalid'),
             ]
         cls._order = [('started_at', 'DESC'), ('id', 'DESC')]
+
+    def get_rec_name(self, name):
+        from .push import local_datetime
+        Lang = Pool().get('ir.lang')
+        parts = [self.type_string]
+        if self.camera:
+            parts.append(self.camera.rec_name)
+        parts.append(Lang.get().strftime(local_datetime(self.started_at)))
+        return ' · '.join(parts)
 
     @classmethod
     def create(cls, vlist):
