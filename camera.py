@@ -81,13 +81,19 @@ class Location(DeactivableMixin, ModelSQL, ModelView):
         existing = backend.TableHandler.table_exist(cls._table)
         handler = cls.__table_handler__(module_name)
         added = [name for name in names if existing and not handler.column_exist(name)]
+        state_added = [name for name in ('service_status', 'service_last_seen')
+            if existing and not handler.column_exist(name)]
+        eligible_columns = existing and all(handler.column_exist(name)
+            for name in ('active', 'service_token_encrypted'))
         Configuration = Pool().get('videovigilance.configuration')
         config_exists = backend.TableHandler.table_exist(Configuration._table)
         if config_exists:
             config_handler = Configuration.__table_handler__(module_name)
             added = [name for name in added if config_handler.column_exist(name)]
+            state_added = [name for name in state_added if config_handler.column_exist(name)]
         else:
             added = []
+            state_added = []
         super().__register__(module_name)
         if added:
             cursor = Transaction().connection.cursor()
@@ -100,6 +106,28 @@ class Location(DeactivableMixin, ModelSQL, ModelView):
                 for name, value in zip(added, row):
                     if value is not None:
                         cursor.execute(*location.update([getattr(location, name)], [value]))
+        if state_added and eligible_columns:
+            cursor = Transaction().connection.cursor()
+            config = Configuration.__table__()
+            location = cls.__table__()
+            cursor.execute(*location.select(location.id, where=(
+                        (location.active == True)
+                        & (location.service_token_encrypted != None)
+                        & (location.service_token_encrypted != '')), limit=2))
+            eligible = cursor.fetchall()
+            if len(eligible) == 1:
+                cursor.execute(*config.select(
+                        *[getattr(config, name) for name in state_added],
+                        order_by=[config.id], limit=1))
+                row = cursor.fetchone()
+                if row:
+                    values = [(name, value) for name, value in zip(state_added, row)
+                        if value is not None]
+                    if values:
+                        cursor.execute(*location.update(
+                                [getattr(location, name) for name, _ in values],
+                                [value for _, value in values],
+                                where=location.id == eligible[0][0]))
 
     @staticmethod
     def default_camera_heartbeat_interval():

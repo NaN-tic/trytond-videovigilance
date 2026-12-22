@@ -10,7 +10,7 @@ from trytond.modules.xgettext import _
 from trytond.model import ModelSingleton, ModelSQL, ModelView, fields
 from trytond.pool import Pool, PoolMeta
 from trytond.pyson import Bool, Eval
-from trytond.transaction import Transaction, without_check_access
+from trytond.transaction import Transaction, TransactionError, without_check_access
 from trytond.worker import run_task
 
 
@@ -192,9 +192,15 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
         transaction = Transaction()
         deadline = time.monotonic() + WATCH_SPAN_S
         while True:
-            interval = cls._check_service_once()
+            extras = {}
+            while True:
+                try:
+                    with transaction.new_transaction(**extras):
+                        interval = cls._check_service_once()
+                    break
+                except TransactionError as error:
+                    error.fix(extras)
             # Each pass is kept (and its notice sent) without waiting for the end of the run.
-            transaction.commit()
             while transaction.tasks:
                 run_task(Pool(), transaction.tasks.pop())
             if time.monotonic() + interval >= deadline:

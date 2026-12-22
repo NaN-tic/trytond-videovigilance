@@ -14,6 +14,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta
 from html import unescape
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -636,6 +637,59 @@ class EventsPageTestCase(unittest.TestCase):
 FRAME = b'\xff\xd8last-frame'
 
 
+class WatchdogLockTestCase(unittest.TestCase):
+
+    def test_watchdog_reacquires_locks_after_each_commit(self):
+        from collections import defaultdict
+        from trytond.modules.videovigilance import configuration
+
+        class FakeTransaction:
+            def __init__(self, locked=False):
+                self._locked_tables = set()
+                self._locked_records = defaultdict(set)
+                if locked:
+                    self._locked_records['location'].add(1)
+                self.sql_lock = locked
+                self.tasks = []
+
+            def new_transaction(self, **extras):
+                return FakeTransaction(
+                    1 in extras.get('_lock_records', {}).get('location', ()))
+
+            def __enter__(self):
+                current.append(self)
+                return self
+
+            def __exit__(self, type_, value, traceback):
+                current.pop()
+                if type_ is None:
+                    self.commit()
+
+            def commit(self):
+                self.sql_lock = False
+
+        outer = FakeTransaction(locked=True)
+        current = [outer]
+        checked = []
+
+        def check():
+            transaction = current[-1]
+            Transaction.lock_records(transaction, 'location', [1])
+            self.assertTrue(transaction.sql_lock)
+            checked.append(transaction)
+            return 5
+
+        with patch.object(configuration, 'Transaction', side_effect=lambda: current[-1]), \
+                patch.object(configuration.Configuration, '_check_service_once',
+                    side_effect=check), \
+                patch.object(configuration.time, 'monotonic', side_effect=[0, 0, 55]), \
+                patch.object(configuration.time, 'sleep'):
+            configuration.Configuration.check_service()
+
+        self.assertEqual(len(checked), 2)
+        self.assertIsNot(checked[0], checked[1])
+
+
 class HealthTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1014,6 +1068,29 @@ class LivePageTestCase(unittest.TestCase):
                 self.assertIn('live_frame/%s' % expected, html)
                 self.assertIn('live_move/%s' % expected, html)
                 self.assertIn('live_stop/%s' % expected, html)
+
+    @with_transaction()
+    def test_movement_buttons_start_disabled_but_stop_remains_available(self):
+        class Buttons(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.buttons = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == 'button':
+                    self.buttons.append(dict(attrs))
+
+        self.camera('First', 'FIRST')
+        Camera = Pool().get('videovigilance.camera')
+        with patch.object(Camera, 'ptz_available', True):
+            parser = Buttons()
+            parser.feed(self.render([]))
+        movement = [button for button in parser.buttons if 'data-dx' in button]
+        stop = [button for button in parser.buttons if 'data-halt' in button]
+        self.assertEqual(len(movement), 4)
+        self.assertTrue(all('disabled' in button for button in movement))
+        self.assertEqual(len(stop), 1)
+        self.assertNotIn('disabled', stop[0])
 
     @with_transaction()
     def test_an_inactive_camera_falls_back_and_no_controls_render_without_active_camera(
