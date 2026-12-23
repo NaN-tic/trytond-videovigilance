@@ -58,7 +58,10 @@ Authorization: Bearer LOCATION_SERVICE_TOKEN
 * `TRYTON_API_TOKEN` remains the original token, not its ciphertext. Use HTTPS
   when the service does not reach Tryton through a private link.
 * Missing, invalid, revoked or inactive-location credentials receive 401; Tryton session
-  cookies do not authenticate service requests.
+  cookies do not authenticate service requests. After an authentication refusal, the service
+  coordinates a single retry across its clients, with increasing delays up to five minutes.
+  Detection continues locally and pending events remain queued until communication resumes,
+  subject to the existing queue size limit.
 
 ## Routes
 

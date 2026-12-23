@@ -1,5 +1,7 @@
 import json
 import logging
+import threading
+import time
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
@@ -17,6 +19,54 @@ class TrytonUnavailable(Exception):
 
 class TrytonRejected(Exception):
     """Tryton refused what was sent because it is not valid: sending it again will not help."""
+
+
+class TrytonAuthPaused(TrytonUnavailable):
+    """Authentication was refused; a shared retry is already scheduled."""
+
+
+class AuthBackoff:
+    """Share one authentication retry among all service clients."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._delay = 0
+        self._retry_at = 0
+        self._probing = False
+        self._generation = 0
+
+    def acquire(self):
+        with self._lock:
+            if not self._delay:
+                return False, self._generation
+            if self._probing or self._clock() < self._retry_at:
+                raise TrytonAuthPaused('authentication retry is paused')
+            self._probing = True
+            return True, self._generation
+
+    def rejected(self, generation):
+        with self._lock:
+            if generation == self._generation and not self._delay:
+                self._delay = 5
+                self._retry_at = self._clock() + self._delay
+                self._generation += 1
+                log.warning('Tryton refused authentication; pausing requests and retrying')
+
+    def finish(self, probe, generation, success):
+        if not probe:
+            return
+        with self._lock:
+            if generation != self._generation:
+                return
+            self._probing = False
+            if success:
+                self._delay = 0
+                self._generation += 1
+                log.info('Tryton authentication restored; resuming requests')
+            else:
+                self._delay = min(300, self._delay * 2)
+                self._retry_at = self._clock() + self._delay
 
 
 @dataclass(frozen=True)
@@ -83,29 +133,38 @@ class TrytonClient:
 
     JPEG = {'Content-Type': 'image/jpeg'}
 
-    def __init__(self, url, token, timeout=15):
+    def __init__(self, url, token, timeout=15, auth_backoff=None):
         self._url = url.rstrip('/')
         self._timeout = timeout
+        self._auth_backoff = auth_backoff if auth_backoff is not None else AuthBackoff()
         self._session = requests.Session()
         self._session.headers['Authorization'] = f'Bearer {token}'
         self._config = None  # (ETag, cameras) of the last answer
 
     def _request(self, method, path, timeout=None, **options):
         "The response to a request that Tryton accepted."
+        probe, generation = self._auth_backoff.acquire()
+        success = False
         try:
-            response = self._session.request(
-                method, f'{self._url}/{path}', timeout=timeout or self._timeout, **options)
-        except requests.RequestException as error:
-            raise TrytonUnavailable(type(error).__name__) from None
-        if response.status_code in (401, 403):
-            raise TrytonUnavailable('Tryton rechaza la clave del servicio')
-        if response.status_code >= 400:
-            why = _why(response)
-            # A request over the size limit does not get smaller by being sent again.
-            if response.status_code == 413 or (why and response.status_code in (400, 404)):
-                raise TrytonRejected(f'{method} {path}: {why or "demasiado grande"}')
-            raise TrytonUnavailable(f'HTTP {response.status_code}')
-        return response
+            try:
+                response = self._session.request(
+                    method, f'{self._url}/{path}', timeout=timeout or self._timeout, **options)
+            except requests.RequestException as error:
+                raise TrytonUnavailable(type(error).__name__) from None
+            if response.status_code in (401, 403):
+                self._auth_backoff.rejected(generation)
+                raise TrytonUnavailable(
+                    f'Tryton refused authentication or access (HTTP {response.status_code})')
+            success = response.status_code < 500
+            if response.status_code >= 400:
+                why = _why(response)
+                # A request over the size limit does not get smaller by being sent again.
+                if response.status_code == 413 or (why and response.status_code in (400, 404)):
+                    raise TrytonRejected(f'{method} {path}: {why or "demasiado grande"}')
+                raise TrytonUnavailable(f'HTTP {response.status_code}')
+            return response
+        finally:
+            self._auth_backoff.finish(probe, generation, success)
 
     def _json(self, method, path, **options):
         try:
