@@ -14,6 +14,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta
 from html import unescape
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
@@ -636,9 +637,73 @@ class EventsPageTestCase(unittest.TestCase):
 FRAME = b'\xff\xd8last-frame'
 
 
+class WatchdogLockTestCase(unittest.TestCase):
+
+    def test_watchdog_reacquires_locks_after_each_commit(self):
+        from collections import defaultdict
+        from trytond.modules.videovigilance import configuration
+
+        class FakeTransaction:
+            def __init__(self, locked=False):
+                self._locked_tables = set()
+                self._locked_records = defaultdict(set)
+                if locked:
+                    self._locked_records['location'].add(1)
+                self.sql_lock = locked
+                self.tasks = []
+
+            def new_transaction(self, **extras):
+                return FakeTransaction(
+                    1 in extras.get('_lock_records', {}).get('location', ()))
+
+            def __enter__(self):
+                current.append(self)
+                return self
+
+            def __exit__(self, type_, value, traceback):
+                current.pop()
+                if type_ is None:
+                    self.commit()
+
+            def commit(self):
+                self.sql_lock = False
+
+        outer = FakeTransaction(locked=True)
+        current = [outer]
+        checked = []
+
+        def check():
+            transaction = current[-1]
+            Transaction.lock_records(transaction, 'location', [1])
+            self.assertTrue(transaction.sql_lock)
+            checked.append(transaction)
+            return 5
+
+        with patch.object(configuration, 'Transaction', side_effect=lambda: current[-1]), \
+                patch.object(configuration.Configuration, '_check_service_once',
+                    side_effect=check), \
+                patch.object(configuration.time, 'monotonic', side_effect=[0, 0, 55]), \
+                patch.object(configuration.time, 'sleep'):
+            configuration.Configuration.check_service()
+
+        self.assertEqual(len(checked), 2)
+        self.assertIsNot(checked[0], checked[1])
+
+
 class HealthTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.had_section = config.has_section('cryptography')
+        if not cls.had_section:
+            config.add_section('cryptography')
+        cls.secret_key = config.get('cryptography', 'fernet_key', default='')
+        if cls.had_section:
+            cls.addClassCleanup(config.set, 'cryptography', 'fernet_key', cls.secret_key)
+        else:
+            cls.addClassCleanup(config.remove_section, 'cryptography')
+        key = Fernet.generate_key()
+        config.set('cryptography', 'fernet_key', key.decode())
+        cls.token = Fernet(key).encrypt(b'test').decode()
         activate_module('videovigilance')
 
     def camera(self):
@@ -687,9 +752,10 @@ class HealthTestCase(unittest.TestCase):
         self.assertEqual(alarm.snapshot, b'\xff\xd8event')
 
     def service(self, silent_for, status='online', **values):
-        Configuration = Pool().get('videovigilance.configuration')
-        return Configuration.create([{
-                    'alarm_armed': True, 'service_status': status,
+        Location = Pool().get('videovigilance.location')
+        return Location.create([{
+                    'name': 'Casa', 'service_token_encrypted': self.token,
+                    'service_status': status,
                     'service_last_seen': datetime.now() - timedelta(seconds=silent_for),
                     **values}])[0]
 
@@ -701,11 +767,12 @@ class HealthTestCase(unittest.TestCase):
             4, watchdog_checked_at=datetime.now() - timedelta(seconds=5))
         self.assertEqual(Configuration._check_service_once(), 5)
         self.assertEqual(self.events('service_down'), [])
-        Configuration.write([configuration], {
+        Location = Pool().get('videovigilance.location')
+        Location.write([configuration], {
                 'service_last_seen': datetime.now() - timedelta(seconds=11)})
         Configuration._check_service_once()
         self.assertEqual(len(self.events('service_down')), 1)
-        self.assertEqual(Configuration(configuration.id).service_status, 'offline')
+        self.assertEqual(Location(configuration.id).service_status, 'offline')
         Configuration._check_service_once()  # still silent: no second event
         self.assertEqual(len(self.events('service_down')), 1)
 
@@ -716,6 +783,46 @@ class HealthTestCase(unittest.TestCase):
         self.service(300)
         Configuration._check_service_once()
         self.assertEqual(self.events('service_down'), [])
+
+    @with_transaction()
+    def test_locations_are_checked_and_recovered_independently(self):
+        Configuration = Pool().get('videovigilance.configuration')
+        Location = Pool().get('videovigilance.location')
+        checked = datetime.now() - timedelta(seconds=5)
+        first = self.service(11, watchdog_checked_at=checked)
+        second = self.service(11, name='Office', watchdog_checked_at=checked,
+            service_heartbeat_interval=30, camera_heartbeat_interval=20,
+            camera_heartbeat_failures=3)
+        self.assertEqual(Configuration._check_service_once(), 5)
+        self.assertEqual(Location(first.id).service_status, 'offline')
+        self.assertEqual(Location(second.id).service_status, 'online')
+        event, = self.events('service_down')
+        self.assertIn('Casa', event.message)
+        reply = Configuration.service_heartbeat(second, [])
+        self.assertEqual(reply, {
+                'camera_interval': 20, 'camera_failures': 3, 'service_interval': 30})
+        Configuration._check_service_once()
+        self.assertEqual(len(self.events('service_down')), 1)
+        Configuration.service_heartbeat(first, [])
+        Configuration.service_heartbeat(first, [])
+        event, = self.events('service_up')
+        self.assertIn('Casa', event.message)
+        self.assertEqual(Location(first.id).service_status, 'online')
+
+    @with_transaction()
+    def test_new_service_without_first_heartbeat_gets_a_grace_period(self):
+        Configuration = Pool().get('videovigilance.configuration')
+        Location = Pool().get('videovigilance.location')
+        location, = Location.create([{
+                    'name': 'New', 'service_token_encrypted': self.token}])
+        Configuration._check_service_once()
+        self.assertEqual(self.events('service_down'), [])
+        Location.write([location], {
+                'watchdog_checked_at': datetime.now() - timedelta(seconds=5),
+                'watchdog_grace_from': datetime.now() - timedelta(seconds=61)})
+        Configuration._check_service_once()
+        self.assertEqual(Location(location.id).service_status, 'offline')
+        self.assertEqual(len(self.events('service_down')), 1)
 
 
 HERE = Path(__file__).resolve().parent.parent
@@ -817,6 +924,8 @@ class ExchangeTest(MailboxTestCase):
     def test_the_service_is_connected_only_while_it_keeps_polling(self):
         self.assertFalse(self.box.service_online())
         self.box.exchange({})
+        self.assertTrue(self.box.service_online())
+        self.age('.service', 7)
         self.assertTrue(self.box.service_online())
         self.age('.service', mailbox_live.SERVICE_S + 1)
         self.assertFalse(self.box.service_online())
@@ -961,6 +1070,29 @@ class LivePageTestCase(unittest.TestCase):
                 self.assertIn('live_stop/%s' % expected, html)
 
     @with_transaction()
+    def test_movement_buttons_start_disabled_but_stop_remains_available(self):
+        class Buttons(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.buttons = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == 'button':
+                    self.buttons.append(dict(attrs))
+
+        self.camera('First', 'FIRST')
+        Camera = Pool().get('videovigilance.camera')
+        with patch.object(Camera, 'ptz_available', True):
+            parser = Buttons()
+            parser.feed(self.render([]))
+        movement = [button for button in parser.buttons if 'data-dx' in button]
+        stop = [button for button in parser.buttons if 'data-halt' in button]
+        self.assertEqual(len(movement), 4)
+        self.assertTrue(all('disabled' in button for button in movement))
+        self.assertEqual(len(stop), 1)
+        self.assertNotIn('disabled', stop[0])
+
+    @with_transaction()
     def test_an_inactive_camera_falls_back_and_no_controls_render_without_active_camera(
             self):
         first = self.camera('First', 'FIRST')
@@ -1091,7 +1223,9 @@ class ServiceRoutesTestCase(RouteTestCase):
         (cls.location, cls.second_location, cls.inactive_location,
             cls.revoked_location) = Location.create([
                 {'name': 'Casa', 'service_language': spanish.id},
-                {'name': 'Oficina'}, {'name': 'Magatzem'},
+                {'name': 'Oficina', 'camera_heartbeat_interval': 23,
+                    'camera_heartbeat_failures': 4, 'service_heartbeat_interval': 31},
+                {'name': 'Magatzem'},
                 {'name': 'Cancel·lada'}])
         Location.generate_service_token([
             cls.location, cls.second_location, cls.inactive_location, cls.revoked_location])
@@ -1296,11 +1430,38 @@ class ServiceRoutesTestCase(RouteTestCase):
         @with_transaction()
         def check():
             pool = Pool()
-            configuration = pool.get('videovigilance.configuration').get_singleton()
+            location = pool.get('videovigilance.location')(self.location.id)
             camera, = pool.get('videovigilance.camera').search([('code', '=', 'CAM1')])
-            self.assertEqual(configuration.service_status, 'online')
+            self.assertEqual(location.service_status, 'online')
             self.assertEqual((camera.status, camera.status_detail), ('online', 'ok'))
         check()
+
+    def test_heartbeat_uses_only_the_authenticated_location_settings_and_state(self):
+        @with_transaction()
+        def prepare():
+            Location = Pool().get('videovigilance.location')
+            first = Location(self.location.id)
+            return first.service_status, first.service_last_seen
+
+        @with_transaction()
+        def state():
+            Location = Pool().get('videovigilance.location')
+            first = Location(self.location.id)
+            second = Location(self.second_location.id)
+            return ((first.service_status, first.service_last_seen),
+                (second.service_status, second.service_last_seen))
+
+        before = prepare()
+        response = self.client().post(
+            self.url('heartbeat'), headers=self.headers(self.second_key),
+            json={'cameras': []})
+        self.assertEqual(response.status_code, HTTPStatus.OK)
+        self.assertEqual(response.get_json(), {
+                'camera_interval': 23, 'camera_failures': 4, 'service_interval': 31})
+        first, second = state()
+        self.assertEqual(first, before)
+        self.assertEqual(second[0], 'online')
+        self.assertIsNotNone(second[1])
 
     def test_a_heartbeat_that_is_not_a_list_of_cameras_is_refused(self):
         for body in ({'cameras': 'CAM1'}, {'other': []}, ['CAM1']):
@@ -1315,9 +1476,9 @@ class ServiceRoutesTestCase(RouteTestCase):
             pool = Pool()
             Camera = pool.get('videovigilance.camera')
             cameras = Camera.browse([self.camera, self.second_camera])
-            configuration = pool.get('videovigilance.configuration').get_singleton()
+            location = pool.get('videovigilance.location')(self.location.id)
             return ([(c.status, c.status_detail, c.status_checked_at) for c in cameras],
-                configuration.service_last_seen if configuration else None)
+                location.service_last_seen)
         before = state()
         response = self.client().post(
             self.url('heartbeat'), headers=self.headers(),

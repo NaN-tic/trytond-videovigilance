@@ -2,7 +2,7 @@ import logging
 import threading
 import time
 
-from .tryton import TrytonRejected, TrytonUnavailable
+from .tryton import TrytonAuthPaused, TrytonRejected, TrytonUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ class EventSender(threading.Thread):
             self._outbox.done(item.uid)
             log.info('Evento %s enviado a Tryton', item.uid)
             return True
+        except TrytonAuthPaused:
+            return False
         except TrytonUnavailable as error:
             delay = min(2 ** min(item.attempts, 6), MAX_BACKOFF_S)
             log.warning('Tryton no disponible (%s); reintento en %ds', error, delay)

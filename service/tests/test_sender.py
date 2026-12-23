@@ -5,7 +5,7 @@ from pathlib import Path
 
 from service.outbox import Outbox
 from service.sender import EventSender
-from service.tryton import TrytonRejected, TrytonUnavailable
+from service.tryton import TrytonAuthPaused, TrytonRejected, TrytonUnavailable
 
 
 class FakeTryton:
@@ -53,6 +53,16 @@ class SenderTest(Harness):
         self.assertEqual(self.outbox.count(), 1)
         self.assertFalse(self.sender.send_once())  # still waiting for retry
         self.now += 5
+        self.assertTrue(self.sender.send_once())
+        self.assertEqual(self.client.created, [('a', b'jpeg')])
+        self.assertEqual(self.outbox.count(), 0)
+
+    def test_authentication_pause_keeps_event_ready_until_service_recovers(self):
+        self.add('a')
+        self.client.fail_next = [TrytonAuthPaused('paused')]
+        self.assertFalse(self.sender.send_once())
+        self.assertEqual(self.outbox.count(), 1)
+        self.assertEqual(self.outbox.claim_due(self.now).attempts, 0)
         self.assertTrue(self.sender.send_once())
         self.assertEqual(self.client.created, [('a', b'jpeg')])
         self.assertEqual(self.outbox.count(), 0)

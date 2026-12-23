@@ -16,6 +16,20 @@
         <button name="revoke_service_token"
             confirm="This Raspberry Pi will no longer be able to connect to Tryton."/>
     </group>
+    <separator string="Camera Heartbeat" id="camera_heartbeat" colspan="4"/>
+    <label name="camera_heartbeat_interval"/>
+    <field name="camera_heartbeat_interval"/>
+    <label name="camera_heartbeat_failures"/>
+    <field name="camera_heartbeat_failures"/>
+    <separator string="Service Heartbeat" id="service_heartbeat" colspan="4"/>
+    <label name="service_heartbeat_interval"/>
+    <field name="service_heartbeat_interval"/>
+    <label name="service_heartbeat_misses"/>
+    <field name="service_heartbeat_misses"/>
+    <label name="service_status"/>
+    <field name="service_status"/>
+    <label name="service_last_seen"/>
+    <field name="service_last_seen"/>
     <separator name="managers" colspan="4"/>
     <field name="managers" colspan="4"/>
     <separator name="cameras" colspan="4"/>

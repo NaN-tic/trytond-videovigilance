@@ -5,6 +5,7 @@
   if (!root) return;
   const canvas = document.getElementById('live-canvas');
   const status = document.getElementById('live-status');
+  const waiting = status.textContent;
   const message = document.getElementById('live-message');
   const context = canvas.getContext('2d');
   const {csrf, frame, move, stop} = root.dataset;
@@ -12,7 +13,18 @@
 
   // Video. One request at a time, each for the newest frame only: it never queues up old
   // images, so the picture stays close to real time even on a slow connection.
-  let sequence = 0, watching = false;
+  let sequence = 0, watching = false, ready = false, lastFrameAt = 0;
+  const controls = root.querySelectorAll('button[data-dx]');
+
+  function setReady(value) {
+    ready = value;
+    for (const control of controls) {
+      control.disabled = !value;
+      control.classList.toggle('text-gray-100', value);
+      control.classList.toggle('text-gray-400', !value);
+    }
+    if (!value) release();
+  }
 
   async function watch() {
     if (watching) return;
@@ -33,20 +45,30 @@
           }
           context.drawImage(bitmap, 0, 0);
           bitmap.close();
+          lastFrameAt = performance.now();
+          setReady(!document.hidden);
           status.hidden = true;
         } else if (response.status === 204) {
+          if (ready && performance.now() - lastFrameAt > 5000) {
+            setReady(false);
+            status.hidden = false;
+            status.textContent = waiting;
+          }
           await sleep(120);
         } else if (response.status === 503) {
+          setReady(false);
           status.hidden = false;
           status.textContent = (await response.json()).error || 'Sin señal';
           await sleep(2500);
         } else {
+          setReady(false);
           status.hidden = false;
           status.textContent = response.status === 401 ? 'Sesión caducada: vuelve a entrar'
             : 'Sin acceso a la cámara';
           break;
         }
       } catch (error) {
+        setReady(false);
         status.hidden = false;
         status.textContent = 'Sin conexión';
         await sleep(1500);
@@ -77,7 +99,7 @@
   }
 
   function start(dx, dy) {
-    if (held) return;
+    if (!ready || held) return;
     held = {dx, dy};
     const send = () => post(move, {dx, dy, speed: speed ? speed.value : '0.6'});
     send();
@@ -91,7 +113,7 @@
     post(stop, {});
   }
 
-  for (const control of root.querySelectorAll('button[data-dx]')) {
+  for (const control of controls) {
     const dx = Number(control.dataset.dx), dy = Number(control.dataset.dy);
     control.addEventListener('pointerdown', event => {
       control.setPointerCapture(event.pointerId);
@@ -118,7 +140,7 @@
   window.addEventListener('blur', release);
   window.addEventListener('pagehide', release);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) release(); else watch();
+    if (document.hidden) setReady(false); else watch();
   });
 
   watch();
