@@ -392,27 +392,27 @@ msgstr "Seqüència"
 
 msgctxt "field:videovigilance.web.alarm_snapshot,alarm_id:"
 msgid "alarm_id"
-msgstr ""
+msgstr "alarm_id"
 
 msgctxt "field:videovigilance.web.alarm_switch,armed:"
 msgid "armed"
-msgstr ""
+msgstr "activada"
 
 msgctxt "field:videovigilance.web.alarm_switch,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.camera_alarms,camera_id:"
 msgid "camera_id"
-msgstr ""
+msgstr "camera_id"
 
 msgctxt "field:videovigilance.web.dashboard,highlight:"
 msgid "highlight"
-msgstr ""
+msgstr "ressalta"
 
 msgctxt "field:videovigilance.web.detection_snapshot,event_id:"
 msgid "event_id"
-msgstr ""
+msgstr "event_id"
 
 msgctxt "field:videovigilance.web.error,status:"
 msgid "Status"
@@ -424,119 +424,119 @@ msgstr "Títol"
 
 msgctxt "field:videovigilance.web.live,code:"
 msgid "code"
-msgstr ""
+msgstr "codi"
 
 msgctxt "field:videovigilance.web.live_frame,code:"
 msgid "code"
-msgstr ""
+msgstr "codi"
 
 msgctxt "field:videovigilance.web.live_move,code:"
 msgid "code"
-msgstr ""
+msgstr "codi"
 
 msgctxt "field:videovigilance.web.live_move,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.live_move,dx:"
 msgid "dx"
-msgstr ""
+msgstr "dx"
 
 msgctxt "field:videovigilance.web.live_move,dy:"
 msgid "dy"
-msgstr ""
+msgstr "dy"
 
 msgctxt "field:videovigilance.web.live_move,speed:"
 msgid "speed"
-msgstr ""
+msgstr "velocitat"
 
 msgctxt "field:videovigilance.web.live_stop,code:"
 msgid "code"
-msgstr ""
+msgstr "codi"
 
 msgctxt "field:videovigilance.web.live_stop,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.login,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.login,login:"
 msgid "login"
-msgstr ""
+msgstr "inici de sessió"
 
 msgctxt "field:videovigilance.web.login,password:"
 msgid "password"
-msgstr ""
+msgstr "contrasenya"
 
 msgctxt "field:videovigilance.web.login_form,error:"
 msgid "error"
-msgstr ""
+msgstr "error"
 
 msgctxt "field:videovigilance.web.logout,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.message_item,highlight:"
 msgid "highlight"
-msgstr ""
+msgstr "ressalta"
 
 msgctxt "field:videovigilance.web.message_item,message:"
 msgid "message"
-msgstr ""
+msgstr "missatge"
 
 msgctxt "field:videovigilance.web.message_read,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.message_read,message_id:"
 msgid "message_id"
-msgstr ""
+msgstr "message_id"
 
 msgctxt "field:videovigilance.web.messages,highlight:"
 msgid "highlight"
-msgstr ""
+msgstr "ressalta"
 
 msgctxt "field:videovigilance.web.movement_frame,movement_id:"
 msgid "movement_id"
-msgstr ""
+msgstr "movement_id"
 
 msgctxt "field:videovigilance.web.movement_frame,which:"
 msgid "which"
-msgstr ""
+msgstr "que"
 
 msgctxt "field:videovigilance.web.notification,message_id:"
 msgid "message_id"
-msgstr ""
+msgstr "message_id"
 
 msgctxt "field:videovigilance.web.push_subscribe,auth:"
 msgid "auth"
-msgstr ""
+msgstr "autenticació"
 
 msgctxt "field:videovigilance.web.push_subscribe,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.push_subscribe,endpoint:"
 msgid "endpoint"
-msgstr ""
+msgstr "punt d'accés"
 
 msgctxt "field:videovigilance.web.push_subscribe,p256dh:"
 msgid "p256dh"
-msgstr ""
+msgstr "p256dh"
 
 msgctxt "field:videovigilance.web.push_test,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.push_unsubscribe,csrf:"
 msgid "csrf"
-msgstr ""
+msgstr "csrf"
 
 msgctxt "field:videovigilance.web.push_unsubscribe,endpoint:"
 msgid "endpoint"
-msgstr ""
+msgstr "punt d'accés"
 
 msgctxt "help:res.user,web_user:"
 msgid "Recipient of this user's video surveillance notices."
@@ -962,139 +962,139 @@ msgstr "Videovigilància: consulta"
 
 msgctxt "model:videovigilance.alarm,string:"
 msgid "Videovigilance Alarm"
-msgstr ""
+msgstr "Alarma de videovigilància"
 
 msgctxt "model:videovigilance.alarm.call,string:"
 msgid "Videovigilance Alarm Call"
-msgstr ""
+msgstr "Trucada d'alarma de videovigilància"
 
 msgctxt "model:videovigilance.camera,string:"
 msgid "Videovigilance Camera"
-msgstr ""
+msgstr "Càmera de videovigilància"
 
 msgctxt "model:videovigilance.configuration,string:"
 msgid "Videovigilance Configuration"
-msgstr ""
+msgstr "Configuració de videovigilància"
 
 msgctxt "model:videovigilance.event,string:"
 msgid "Videovigilance Event"
-msgstr ""
+msgstr "Esdeveniment de videovigilància"
 
 msgctxt "model:videovigilance.location,string:"
 msgid "Videovigilance Location"
-msgstr ""
+msgstr "Ubicació de videovigilància"
 
 msgctxt "model:videovigilance.location.manager,string:"
 msgid "Videovigilance Location Manager"
-msgstr ""
+msgstr "Responsable de la ubicació de videovigilància"
 
 msgctxt "model:videovigilance.web.alarm_card,string:"
 msgid "Videovigilance Web Alarm Card"
-msgstr ""
+msgstr "Fitxa d'alarma web"
 
 msgctxt "model:videovigilance.web.alarm_snapshot,string:"
 msgid "Videovigilance Web Alarm Snapshot"
-msgstr ""
+msgstr "Captura d'alarma web"
 
 msgctxt "model:videovigilance.web.alarm_switch,string:"
 msgid "Videovigilance Web Alarm Switch"
-msgstr ""
+msgstr "Interruptor d'alarma web"
 
 msgctxt "model:videovigilance.web.camera_alarms,string:"
 msgid "Videovigilance Web Camera Alarms"
-msgstr ""
+msgstr "Alarmes web de la càmera"
 
 msgctxt "model:videovigilance.web.dashboard,string:"
 msgid "Videovigilance Web Dashboard"
-msgstr ""
+msgstr "Tauler web de videovigilància"
 
 msgctxt "model:videovigilance.web.detection_snapshot,string:"
 msgid "Videovigilance Web Detection Snapshot"
-msgstr ""
+msgstr "Captura web de detecció"
 
 msgctxt "model:videovigilance.web.device_card,string:"
 msgid "Videovigilance Web Device Card"
-msgstr ""
+msgstr "Fitxa web del dispositiu"
 
 msgctxt "model:videovigilance.web.error,string:"
 msgid "Videovigilance Web Error"
-msgstr ""
+msgstr "Error web de videovigilància"
 
 msgctxt "model:videovigilance.web.events,string:"
 msgid "Videovigilance Web Events"
-msgstr ""
+msgstr "Esdeveniments web"
 
 msgctxt "model:videovigilance.web.index,string:"
 msgid "Videovigilance Web Index"
-msgstr ""
+msgstr "Índex web"
 
 msgctxt "model:videovigilance.web.layout,string:"
 msgid "Videovigilance Web Layout"
-msgstr ""
+msgstr "Disseny web"
 
 msgctxt "model:videovigilance.web.live,string:"
 msgid "Videovigilance Web Live"
-msgstr ""
+msgstr "Vídeo en directe"
 
 msgctxt "model:videovigilance.web.live_frame,string:"
 msgid "Videovigilance Web Live Frame"
-msgstr ""
+msgstr "Fotograma en directe"
 
 msgctxt "model:videovigilance.web.live_move,string:"
 msgid "Videovigilance Web Live Move"
-msgstr ""
+msgstr "Moviment en directe"
 
 msgctxt "model:videovigilance.web.live_stop,string:"
 msgid "Videovigilance Web Live Stop"
-msgstr ""
+msgstr "Aturada de la transmissió en directe"
 
 msgctxt "model:videovigilance.web.login,string:"
 msgid "Videovigilance Web Login"
-msgstr ""
+msgstr "Inici de sessió web"
 
 msgctxt "model:videovigilance.web.login_form,string:"
 msgid "Videovigilance Web Login Form"
-msgstr ""
+msgstr "Formulari d'accés web"
 
 msgctxt "model:videovigilance.web.logout,string:"
 msgid "Videovigilance Web Logout"
-msgstr ""
+msgstr "Tancament de sessió web"
 
 msgctxt "model:videovigilance.web.message_item,string:"
 msgid "Videovigilance Web Message Item"
-msgstr ""
+msgstr "Element del missatge web"
 
 msgctxt "model:videovigilance.web.message_read,string:"
 msgid "Videovigilance Web Message Read"
-msgstr ""
+msgstr "Lectura del missatge web"
 
 msgctxt "model:videovigilance.web.messages,string:"
 msgid "Videovigilance Web Messages"
-msgstr ""
+msgstr "Missatges web"
 
 msgctxt "model:videovigilance.web.movement_frame,string:"
 msgid "Videovigilance Web Movement Frame"
-msgstr ""
+msgstr "Fotograma de moviment"
 
 msgctxt "model:videovigilance.web.notification,string:"
 msgid "Videovigilance Web Notification"
-msgstr ""
+msgstr "Notificació web"
 
 msgctxt "model:videovigilance.web.push_subscribe,string:"
 msgid "Videovigilance Web Push Subscribe"
-msgstr ""
+msgstr "Subscripció a notificacions push"
 
 msgctxt "model:videovigilance.web.push_test,string:"
 msgid "Videovigilance Web Push Test"
-msgstr ""
+msgstr "Prova de notificacions push"
 
 msgctxt "model:videovigilance.web.push_unsubscribe,string:"
 msgid "Videovigilance Web Push Unsubscribe"
-msgstr ""
+msgstr "Cancel·lació de la subscripció a notificacions push"
 
 msgctxt "model:videovigilance.web.session_bar,string:"
 msgid "Videovigilance Web Session Bar"
-msgstr ""
+msgstr "Barra de sessió web"
 
 msgctxt "selection:ir.cron,method:"
 msgid "Watch the Video Surveillance Service Heartbeat"
@@ -1755,3 +1755,18 @@ msgstr "La càmera no respon: %(error)s"
 msgctxt "xgettext:x:"
 msgid "No notices yet."
 msgstr "Encara no hi ha avisos."
+
+msgctxt "field:videovigilance.web.login,email:"
+msgid "email"
+msgstr "correu electrònic"
+
+msgctxt "help:videovigilance.event,snapshot:"
+msgid ""
+"Detection picture, or the last picture of the camera for a status change."
+msgstr ""
+"Imatge de la detecció o, en cas de canvi d'estat, última imatge de la "
+"càmera."
+
+msgctxt "model:videovigilance.location.service_token.view,string:"
+msgid "Videovigilance Location Service Token View"
+msgstr "Vista del testimoni de servei de la ubicació de videovigilància"
