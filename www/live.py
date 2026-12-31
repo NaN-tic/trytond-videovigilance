@@ -118,11 +118,14 @@ class LivePage(Endpoint):
                             attributes = {
                                 'type': 'button', 'aria-label': label_text,
                                 'title': label_text}
+                            classes = BUTTON
                             if dx or dy:
-                                attributes.update({'data-dx': str(dx), 'data-dy': str(dy)})
+                                attributes.update({'data-dx': str(dx), 'data-dy': str(dy),
+                                    'disabled': True})
+                                classes = classes.replace('text-gray-100', 'text-gray-400')
                             else:
                                 attributes['data-halt'] = '1'
-                            button(symbol, cls=BUTTON, **attributes)
+                            button(symbol, cls=classes, **attributes)
                     with div(cls='mt-3 flex items-center justify-center gap-2 text-sm '
                             'text-gray-400'):
                         label(_('Speed'),

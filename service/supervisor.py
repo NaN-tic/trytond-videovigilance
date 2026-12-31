@@ -8,7 +8,7 @@ from .live import LiveRelay
 from .outbox import Outbox
 from .pipeline import InferencePool
 from .sender import EventSender
-from .tryton import TrytonClient, TrytonRejected, TrytonUnavailable
+from .tryton import AuthBackoff, TrytonAuthPaused, TrytonClient, TrytonRejected, TrytonUnavailable
 
 log = logging.getLogger(__name__)
 
@@ -22,8 +22,10 @@ class Supervisor:
         self._outbox = Outbox(settings.outbox)
         self._pool = InferencePool(settings, self._stop)
         # One client per thread: requests.Session is not thread-safe.
+        auth_backoff = AuthBackoff()
         def client(timeout=15):
-            return TrytonClient(settings.tryton_api_url, settings.tryton_api_token, timeout)
+            return TrytonClient(
+                settings.tryton_api_url, settings.tryton_api_token, timeout, auth_backoff)
 
         self._client = client()
         self._sender = EventSender(client(), self._outbox, self._stop)
@@ -60,6 +62,8 @@ class Supervisor:
     def _refresh(self):
         try:
             cameras = self._client.cameras()
+        except TrytonAuthPaused:
+            return
         except (TrytonUnavailable, TrytonRejected) as error:
             # Keep the current configuration: cameras continue running.
             log.warning('No se pudo leer la configuración de Tryton (%s); se mantiene la actual', error)

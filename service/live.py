@@ -24,7 +24,7 @@ from .tryton import TrytonRejected, TrytonUnavailable
 log = logging.getLogger(__name__)
 
 CAPTURE = Path(__file__).with_name('live_capture.py')
-POLL_IDLE_S = 1.0  # nobody watches: how often Tryton is asked whether somebody does
+POLL_IDLE_S = 5.0  # nobody watches: how often Tryton is asked whether somebody does
 POLL_BUSY_S = 0.25  # somebody watches: how soon a movement command reaches the camera
 RETRY_S = 4.0  # a capture that failed is not restarted sooner than this
 OFFLINE_S = 15.0  # without an answer from Tryton for this long, every capture is stopped
@@ -258,7 +258,7 @@ class LiveRelay(Periodic):
 
     def interval(self):
         if self._failures:
-            return min(10.0, POLL_IDLE_S * 2 ** min(self._failures, 4))
+            return min(10.0, POLL_IDLE_S * 2 ** min(self._failures - 1, 4))
         return POLL_BUSY_S if self._busy else POLL_IDLE_S
 
     def step(self):
@@ -299,8 +299,7 @@ class LiveRelay(Periodic):
                 if ptz is None:
                     ptz = self._ptz[camera_id] = Ptz(camera, self._ptz_factory)
                 ptz.camera = camera
-                for command in commands:
-                    ptz.submit(command)
+                ptz.submit(commands[-1])
             if answer.get('wanted'):
                 busy = True
                 self._ensure_stream(camera)

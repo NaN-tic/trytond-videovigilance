@@ -6,7 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
 from service.tryton import (
-    FRAME_TIMEOUT_S, CameraConfig, TrytonClient, TrytonRejected, TrytonUnavailable)
+    FRAME_TIMEOUT_S, AuthBackoff, CameraConfig, TrytonAuthPaused, TrytonClient,
+    TrytonRejected, TrytonUnavailable)
 
 KEY = 'the-key'
 JPEG = b'\xff\xd8jpeg'
@@ -60,8 +61,180 @@ class ClientTest(unittest.TestCase):
 
     def test_a_key_that_tryton_refuses_is_unavailable_not_a_rejection_of_the_data(self):
         client = TrytonClient(self.url, 'another-key')
-        with self.assertRaisesRegex(TrytonUnavailable, 'clave'):
+        with self.assertRaisesRegex(TrytonUnavailable, 'authentication or access'):
             client.create_event({'uid': 'a'}, None)
+
+    def test_authentication_pause_is_shared_and_recovers_after_reactivation(self):
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        config = TrytonClient(self.url, KEY, auth_backoff=gate)
+        live = TrytonClient(self.url, KEY, auth_backoff=gate)
+        config_path = 'GET /cameras/videovigilance/config'
+        poll_path = 'POST /cameras/videovigilance/live/poll'
+        Tryton.answers[config_path] = answer(401)
+        Tryton.answers[poll_path] = answer(200, {'cameras': {}})
+        with self.assertRaises(TrytonUnavailable):
+            config.cameras()
+        for _ in range(10):
+            for request in (
+                    lambda: live.poll({}),
+                    lambda: live.heartbeat([]),
+                    lambda: live.push(3, JPEG),
+                    lambda: live.create_event({'uid': 'pending'}, None)):
+                with self.assertRaises(TrytonAuthPaused):
+                    request()
+        self.assertEqual(len(Tryton.log), 1)
+        now[0] = 5
+        with self.assertRaises(TrytonUnavailable):
+            config.cameras()
+        now[0] = 14
+        with self.assertRaises(TrytonAuthPaused):
+            live.poll({})
+        self.assertEqual(len(Tryton.log), 2)
+        now[0] = 15
+        Tryton.answers[config_path] = answer(200, {'cameras': [ROW]})
+        self.assertEqual(config.cameras()[0].code, 'CAM1')
+        self.assertEqual(live.poll({}), {})
+        self.assertEqual(len(Tryton.log), 4)
+
+    def test_authentication_retry_delay_is_bounded_at_five_minutes(self):
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        client = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        Tryton.answers[path] = answer(403)
+        with self.assertRaises(TrytonUnavailable):
+            client.cameras()
+        for delay in (5, 10, 20, 40, 80, 160, 300, 300):
+            now[0] += delay - 1
+            with self.assertRaises(TrytonAuthPaused):
+                client.cameras()
+            now[0] += 1
+            with self.assertRaises(TrytonUnavailable):
+                client.cameras()
+        self.assertEqual(len(Tryton.log), 9)
+
+    def test_ordinary_network_failure_does_not_pause_other_clients(self):
+        import requests
+        gate = AuthBackoff()
+        first = TrytonClient(self.url, KEY, auth_backoff=gate)
+        other = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        Tryton.answers[path] = answer(200, {'cameras': []})
+        with patch.object(first._session, 'request', side_effect=requests.ConnectionError):
+            with self.assertRaises(TrytonUnavailable):
+                first.cameras()
+        self.assertEqual(other.cameras(), [])
+
+    def test_only_one_client_probes_while_authentication_is_paused(self):
+        from types import SimpleNamespace
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        leader = TrytonClient(self.url, KEY, auth_backoff=gate)
+        other = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        Tryton.answers[path] = answer(401)
+        with self.assertRaises(TrytonUnavailable):
+            leader.cameras()
+        now[0] = 5
+        started, release = threading.Event(), threading.Event()
+        result = []
+        def request(*args, **kwargs):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return SimpleNamespace(status_code=200, headers={}, json=lambda: {'cameras': []})
+        def probe():
+            try:
+                result.append(leader.cameras())
+            except Exception as error:
+                result.append(error)
+        with patch.object(leader._session, 'request', side_effect=request):
+            thread = threading.Thread(target=probe)
+            thread.start()
+            try:
+                self.assertTrue(started.wait(5))
+                with self.assertRaises(TrytonAuthPaused):
+                    other.poll({})
+            finally:
+                release.set()
+                thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(result, [[]])
+
+    def test_a_late_unauthorized_response_does_not_reopen_a_recovered_pause(self):
+        from types import SimpleNamespace
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        late = TrytonClient(self.url, KEY, auth_backoff=gate)
+        other = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        started, release = threading.Event(), threading.Event()
+        errors = []
+        def request(*args, **kwargs):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return SimpleNamespace(status_code=401)
+        def delayed():
+            try:
+                late.cameras()
+            except TrytonUnavailable as error:
+                errors.append(error)
+        with patch.object(late._session, 'request', side_effect=request):
+            thread = threading.Thread(target=delayed)
+            thread.start()
+            try:
+                self.assertTrue(started.wait(5))
+                Tryton.answers[path] = answer(401)
+                with self.assertRaises(TrytonUnavailable):
+                    other.cameras()
+                now[0] = 5
+                Tryton.answers[path] = answer(200, {'cameras': []})
+                self.assertEqual(other.cameras(), [])
+            finally:
+                release.set()
+                thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(other.cameras(), [])
+
+    def test_server_failure_during_a_probe_keeps_the_pause(self):
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        client = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        Tryton.answers[path] = answer(401)
+        with self.assertRaises(TrytonUnavailable):
+            client.cameras()
+        now[0] = 5
+        Tryton.answers[path] = answer(503)
+        with self.assertRaises(TrytonUnavailable):
+            client.cameras()
+        now[0] = 14
+        with self.assertRaises(TrytonAuthPaused):
+            client.cameras()
+        now[0] = 15
+        Tryton.answers[path] = answer(200, {'cameras': []})
+        self.assertEqual(client.cameras(), [])
+
+    def test_network_failure_during_a_probe_keeps_the_pause(self):
+        import requests
+        now = [0]
+        gate = AuthBackoff(clock=lambda: now[0])
+        client = TrytonClient(self.url, KEY, auth_backoff=gate)
+        path = 'GET /cameras/videovigilance/config'
+        Tryton.answers[path] = answer(401)
+        with self.assertRaises(TrytonUnavailable):
+            client.cameras()
+        now[0] = 5
+        with patch.object(client._session, 'request', side_effect=requests.ConnectionError):
+            with self.assertRaises(TrytonUnavailable):
+                client.cameras()
+        now[0] = 14
+        with self.assertRaises(TrytonAuthPaused):
+            client.cameras()
+        now[0] = 15
+        Tryton.answers[path] = answer(200, {'cameras': []})
+        self.assertEqual(client.cameras(), [])
 
     def test_cameras_come_from_config_and_are_not_downloaded_again_when_unchanged(self):
         path = 'GET /cameras/videovigilance/config'
