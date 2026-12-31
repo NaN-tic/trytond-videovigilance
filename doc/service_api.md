@@ -82,9 +82,8 @@ Errors are JSON, `{"error": why}`:
 The live routes lock the referenced cameras until the mailbox operation completes, so
 reassigning a camera cannot race an authenticated service request.
 
-The service's global health status/watchdog and heartbeat intervals remain shared in
-Configuration; this change isolates credentials and camera access, not service-health
-monitoring per Raspberry.
+Heartbeat intervals, service health status and watchdog monitoring are configured
+and tracked per location, independently for each Raspberry Pi.
 
 ## Upgrading
 

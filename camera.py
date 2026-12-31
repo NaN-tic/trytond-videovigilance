@@ -6,6 +6,7 @@ import secrets
 from datetime import datetime
 
 from sql import Literal
+from trytond import backend
 from trytond.exceptions import UserError
 from trytond.i18n import gettext
 from trytond.model import Check, DeactivableMixin, ModelSQL, ModelView, Unique, fields
@@ -48,6 +49,116 @@ class Location(DeactivableMixin, ModelSQL, ModelView):
     "Ubicació de videovigilància"
     __name__ = 'videovigilance.location'
     name = fields.Char("Name", required=True)
+    camera_heartbeat_interval = fields.Integer(
+        "Camera Heartbeat Interval (s)", required=True,
+        domain=[('camera_heartbeat_interval', '>=', 5)],
+        help="Every how many seconds the service checks that each camera responds and delivers "
+             "video.")
+    camera_heartbeat_failures = fields.Integer(
+        "Failed Checks Before Alerting", required=True,
+        domain=[('camera_heartbeat_failures', '>=', 1)],
+        help="Consecutive failed checks before a camera is considered down and an alert is "
+             "raised. Avoids false alerts caused by brief outages.")
+    service_heartbeat_interval = fields.Integer(
+        "Service Heartbeat Interval (s)", required=True,
+        domain=[('service_heartbeat_interval', '>=', 5)],
+        help="Every how many seconds the detection service communicates with Tryton.")
+    service_heartbeat_misses = fields.Integer(
+        "Missed Heartbeats Before Alerting", required=True,
+        domain=[('service_heartbeat_misses', '>=', 1)],
+        help="Missed heartbeats, in addition to the one that is due, before warning that the "
+             "service does not respond: the service is considered down once the interval times "
+             "(heartbeats + 1) has passed. It is checked at every interval.")
+    service_status = fields.Selection(STATUSES, "Service Status", required=True, readonly=True)
+    service_last_seen = fields.DateTime("Last Service Heartbeat", readonly=True)
+    watchdog_checked_at = fields.DateTime("Last Review", readonly=True)
+    watchdog_grace_from = fields.DateTime("Grace From", readonly=True)
+
+    @classmethod
+    def __register__(cls, module_name):
+        names = ('camera_heartbeat_interval', 'camera_heartbeat_failures',
+            'service_heartbeat_interval', 'service_heartbeat_misses')
+        existing = backend.TableHandler.table_exist(cls._table)
+        handler = cls.__table_handler__(module_name)
+        added = [name for name in names if existing and not handler.column_exist(name)]
+        state_added = [name for name in ('service_status', 'service_last_seen')
+            if existing and not handler.column_exist(name)]
+        eligible_columns = existing and all(handler.column_exist(name)
+            for name in ('active', 'service_token_encrypted'))
+        Configuration = Pool().get('videovigilance.configuration')
+        config_exists = backend.TableHandler.table_exist(Configuration._table)
+        if config_exists:
+            config_handler = Configuration.__table_handler__(module_name)
+            added = [name for name in added if config_handler.column_exist(name)]
+            state_added = [name for name in state_added if config_handler.column_exist(name)]
+        else:
+            added = []
+            state_added = []
+        super().__register__(module_name)
+        if added:
+            cursor = Transaction().connection.cursor()
+            config = Configuration.__table__()
+            location = cls.__table__()
+            cursor.execute(*config.select(*[getattr(config, name) for name in added],
+                    order_by=[config.id], limit=1))
+            row = cursor.fetchone()
+            if row:
+                for name, value in zip(added, row):
+                    if value is not None:
+                        cursor.execute(*location.update([getattr(location, name)], [value]))
+        if state_added and eligible_columns:
+            cursor = Transaction().connection.cursor()
+            config = Configuration.__table__()
+            location = cls.__table__()
+            cursor.execute(*location.select(location.id, where=(
+                        (location.active == True)
+                        & (location.service_token_encrypted != None)
+                        & (location.service_token_encrypted != '')), limit=2))
+            eligible = cursor.fetchall()
+            if len(eligible) == 1:
+                cursor.execute(*config.select(
+                        *[getattr(config, name) for name in state_added],
+                        order_by=[config.id], limit=1))
+                row = cursor.fetchone()
+                if row:
+                    values = [(name, value) for name, value in zip(state_added, row)
+                        if value is not None]
+                    if values:
+                        cursor.execute(*location.update(
+                                [getattr(location, name) for name, _ in values],
+                                [value for _, value in values],
+                                where=location.id == eligible[0][0]))
+
+    @staticmethod
+    def default_camera_heartbeat_interval():
+        return 5
+
+    @staticmethod
+    def default_camera_heartbeat_failures():
+        return 1
+
+    @staticmethod
+    def default_service_heartbeat_interval():
+        return 5
+
+    @staticmethod
+    def default_service_heartbeat_misses():
+        return 1
+
+    @staticmethod
+    def default_service_status():
+        return 'unknown'
+    @classmethod
+    def lock_for_heartbeat(cls, locations):
+        cls.lock(locations)
+        transaction = Transaction()
+        for location in locations:
+            location._local_cache.pop(location.id, None)
+            for cache in transaction.cache.values():
+                if cls.__name__ in cache:
+                    cache[cls.__name__].pop(location.id, None)
+
+
 
     service_token_encrypted = fields.Char("Encrypted Service Token", readonly=True, strip=False)
     service_language = fields.Many2One(

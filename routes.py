@@ -235,7 +235,7 @@ def service_heartbeat(request, pool, location):
     if any(camera.location.id != location.id for camera in reported):
         return service_refuse(HTTPStatus.NOT_FOUND, 'no existe la cámara')
     return service_reply(
-        pool.get('videovigilance.configuration').service_heartbeat(cameras))
+        pool.get('videovigilance.configuration').service_heartbeat(location, cameras))
 
 
 @service_route('/cameras/<int:camera_id>/frame', ['PUT'], MAX_HEARTBEAT_FRAME + 1024)

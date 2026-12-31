@@ -28,7 +28,7 @@ from pathlib import Path
 # A camera stays "wanted" this long after the last browser request for it.
 IDLE_S = 20.0
 # The service counts as connected if it contacted Tryton within this time.
-SERVICE_S = 8.0
+SERVICE_S = 15.0
 # A frame older than this is not live any more and is not shown.
 FRESH_S = 5.0
 # A movement command that waited longer than this is dropped: the camera stops by itself

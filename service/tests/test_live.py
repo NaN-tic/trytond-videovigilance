@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from service import live, onvif
 from service.tryton import CameraConfig, TrytonUnavailable
@@ -218,10 +219,10 @@ class StreamingTest(RelayTestCase):
     def test_polling_is_slow_when_idle_fast_when_watched_and_backs_off_on_failure(self):
         self.build()
         self.poll()
-        self.assertEqual(self.live.interval(), live.POLL_IDLE_S)
+        self.assertEqual(self.live.interval(), 5.0)
         self.relay.wanted = {1}
         self.poll()
-        self.assertEqual(self.live.interval(), live.POLL_BUSY_S)
+        self.assertEqual(self.live.interval(), 0.25)
         self.relay.down = True
         self.poll()
         first = self.live.interval()
@@ -246,6 +247,15 @@ class MovementTest(RelayTestCase):
         self.relay.commands[1] = [{'op': 'stop'}]
         self.poll()
         self.assertTrue(wait_for(lambda: FakeOnvif.instances and FakeOnvif.instances[0].calls))
+        self.assertEqual(FakeOnvif.instances[0].calls, [('stop',)])
+
+    def test_a_stop_supersedes_a_move_queued_before_the_next_poll(self):
+        self.build()
+        self.relay.commands[1] = [
+            {'op': 'move', 'dx': 1, 'dy': 0, 'speed': 1, 'seconds': 2},
+            {'op': 'stop'}]
+        with patch.object(live.Ptz, 'submit', lambda ptz, command: ptz._execute(command)):
+            self.poll()
         self.assertEqual(FakeOnvif.instances[0].calls, [('stop',)])
 
     def test_a_command_can_never_make_the_camera_run_without_a_timeout_or_too_fast(self):

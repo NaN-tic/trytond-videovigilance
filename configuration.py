@@ -5,18 +5,17 @@ import logging
 import time
 from datetime import datetime, timedelta
 
+from trytond import backend
 from trytond.modules.xgettext import _
 from trytond.model import ModelSingleton, ModelSQL, ModelView, fields
 from trytond.pool import Pool, PoolMeta
 from trytond.pyson import Bool, Eval
-from trytond.transaction import Transaction, without_check_access
+from trytond.transaction import Transaction, TransactionError, without_check_access
 from trytond.worker import run_task
 
-from .camera import STATUSES
 
 logger = logging.getLogger(__name__)
 
-MIN_INTERVAL = 5
 # If the watchdog has not run for this long (or 3 intervals), Tryton was stopped: we
 # cannot tell whether the service has gone silent, so it is given a grace period.
 WATCHDOG_GAP = timedelta(seconds=30)
@@ -36,31 +35,6 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
     alarm_changed_by = fields.Many2One(
         'res.user', "Changed By", readonly=True, ondelete='SET NULL')
 
-    camera_heartbeat_interval = fields.Integer(
-        "Camera Heartbeat Interval (s)", required=True,
-        domain=[('camera_heartbeat_interval', '>=', MIN_INTERVAL)],
-        help="Every how many seconds the service checks that each camera responds and delivers "
-             "video.")
-    camera_heartbeat_failures = fields.Integer(
-        "Failed Checks Before Alerting", required=True,
-        domain=[('camera_heartbeat_failures', '>=', 1)],
-        help="Consecutive failed checks before a camera is considered down and an alert is "
-             "raised. Avoids false alerts caused by brief outages.")
-    service_heartbeat_interval = fields.Integer(
-        "Service Heartbeat Interval (s)", required=True,
-        domain=[('service_heartbeat_interval', '>=', MIN_INTERVAL)],
-        help="Every how many seconds the detection service communicates with Tryton.")
-    service_heartbeat_misses = fields.Integer(
-        "Missed Heartbeats Before Alerting", required=True,
-        domain=[('service_heartbeat_misses', '>=', 1)],
-        help="Missed heartbeats, in addition to the one that is due, before warning that the "
-             "service does not respond: the service is considered down once the interval times "
-             "(heartbeats + 1) has passed. It is checked at every interval.")
-    service_status = fields.Selection(
-        STATUSES, "Service Status", required=True, readonly=True)
-    service_last_seen = fields.DateTime("Last Service Heartbeat", readonly=True)
-    watchdog_checked_at = fields.DateTime("Last Review", readonly=True)
-    watchdog_grace_from = fields.DateTime("Grace From", readonly=True)
     ptz_quiet_seconds = fields.Integer(
         "Notice Silence When the Camera Moves (s)", required=True,
         domain=[('ptz_quiet_seconds', '>=', 0)],
@@ -95,29 +69,22 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
         help="Extension of the PBX that has permission for external calls: the PBX uses it to "
              "call the managers when the alarm is read.")
 
+    @classmethod
+    def __register__(cls, module_name):
+        existing = backend.TableHandler.table_exist(cls._table)
+        handler = cls.__table_handler__(module_name)
+        legacy = [name for name in (
+                'camera_heartbeat_interval', 'camera_heartbeat_failures',
+                'service_heartbeat_interval', 'service_heartbeat_misses', 'service_status')
+            if existing and handler.column_exist(name)]
+        super().__register__(module_name)
+        for name in legacy:
+            handler.not_null_action(name, action='remove')
+
     @staticmethod
     def default_alarm_armed():
         return True
 
-    @staticmethod
-    def default_camera_heartbeat_interval():
-        return 5
-
-    @staticmethod
-    def default_camera_heartbeat_failures():
-        return 1
-
-    @staticmethod
-    def default_service_heartbeat_interval():
-        return 5
-
-    @staticmethod
-    def default_service_heartbeat_misses():
-        return 1
-
-    @staticmethod
-    def default_service_status():
-        return 'unknown'
 
     @staticmethod
     def default_ptz_quiet_seconds():
@@ -183,35 +150,31 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
             logger.exception("No s'han pogut enviar els avisos de salut")
 
     @classmethod
-    def service_heartbeat(cls, cameras):
-        """Detection service heartbeat.
-
-        Records that the service is alive, applies the reported camera statuses
-        (list of {'code', 'online', 'detail'}), and returns the current
-        intervals for the service to adopt without restarting.
-        """
+    def service_heartbeat(cls, location, cameras):
+        "Record the authenticated location's heartbeat and return its intervals."
         from .push import local_time
-        Camera = Pool().get('videovigilance.camera')
-        now = datetime.now()
+        pool = Pool()
+        Camera = pool.get('videovigilance.camera')
+        Location = pool.get('videovigilance.location')
         with without_check_access():
-            configuration = cls.get_singleton()
-            if configuration is None:
-                configuration, = cls.create([{}])
-            recovered = configuration.service_status == 'offline'
-            cls.write([configuration], {
+            Location.lock_for_heartbeat([location])
+            now = datetime.now()
+            location = Location(location.id)
+            recovered = location.service_status == 'offline'
+            Location.write([location], {
                     'service_status': 'online', 'service_last_seen': now})
             notices = Camera.apply_heartbeat(
                 cameras if isinstance(cameras, list) else [], now)
             if recovered:
                 notices.append({
                         'type': 'service_up',
-                        'body': _('Communicating again · %(time)s') % {
-                            'time': local_time(now)},
+                        'body': _('%(location)s (#%(id)s) · Communicating again · %(time)s') % {
+                            'location': location.name, 'id': location.id, 'time': local_time(now)},
                         })
             reply = {
-                'camera_interval': configuration.camera_heartbeat_interval,
-                'camera_failures': configuration.camera_heartbeat_failures,
-                'service_interval': configuration.service_heartbeat_interval,
+                'camera_interval': location.camera_heartbeat_interval,
+                'camera_failures': location.camera_heartbeat_failures,
+                'service_interval': location.service_heartbeat_interval,
                 }
         cls._send(notices)
         return reply
@@ -229,9 +192,15 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
         transaction = Transaction()
         deadline = time.monotonic() + WATCH_SPAN_S
         while True:
-            interval = cls._check_service_once()
+            extras = {}
+            while True:
+                try:
+                    with transaction.new_transaction(**extras):
+                        interval = cls._check_service_once()
+                    break
+                except TransactionError as error:
+                    error.fix(extras)
             # Each pass is kept (and its notice sent) without waiting for the end of the run.
-            transaction.commit()
             while transaction.tasks:
                 run_task(Pool(), transaction.tasks.pop())
             if time.monotonic() + interval >= deadline:
@@ -242,41 +211,45 @@ class Configuration(ModelSingleton, ModelSQL, ModelView):
     def _check_service_once(cls):
         "One check of the watchdog. Returns the seconds to wait before the next one."
         from .push import local_time
-        now = datetime.now()
+        Location = Pool().get('videovigilance.location')
+        notices = []
         with without_check_access():
-            configuration = cls.get_singleton()
-            if configuration is None:
-                return cls.default_service_heartbeat_interval()
-            interval = configuration.service_heartbeat_interval
-            if configuration.service_last_seen is None:
-                return interval
-            values = {'watchdog_checked_at': now}
-            checked = configuration.watchdog_checked_at
-            if checked is None or now - checked > max(WATCHDOG_GAP, timedelta(seconds=3 * interval)):
-                # The watchdog was stopped (Tryton stopped or restarted): the
-                # service's silence cannot be counted from before then.
-                values['watchdog_grace_from'] = now
-                grace = now
-            else:
-                grace = configuration.watchdog_grace_from
-            last_seen = configuration.service_last_seen
-            reference = max(last_seen, grace) if grace else last_seen
-            # A beat is late until it is a whole interval overdue, and `misses` beats must
-            # be lost on top of that, so the normal delay of a beat never raises the alarm.
-            limit = timedelta(seconds=interval * (configuration.service_heartbeat_misses + 1))
-            if grace and last_seen < grace:
-                # Nothing has arrived since Tryton came back: the service needs time to notice.
-                limit = max(limit, STARTUP_GRACE)
-            notices = []
-            if (now - reference > limit
-                    and configuration.service_status != 'offline'):
-                values['service_status'] = 'offline'
-                notices.append({
-                        'type': 'service_down',
-                        'body': _('No heartbeat since %(time)s. The cameras are not being monitored.') % {
-                            'time': local_time(last_seen)},
-                        })
-            cls.write([configuration], values)
+            locations = Location.search([
+                    ('active', '=', True), ('service_token_encrypted', '!=', None)],
+                order=[('id', 'ASC')])
+            Location.lock_for_heartbeat(locations)
+            now = datetime.now()
+            locations = [location for location in locations
+                if location.active and location.service_token_encrypted]
+            interval = min((location.service_heartbeat_interval for location in locations),
+                default=Location.default_service_heartbeat_interval())
+            for location in locations:
+                values = {'watchdog_checked_at': now}
+                checked = location.watchdog_checked_at
+                if (checked is None or now - checked > max(
+                            WATCHDOG_GAP,
+                            timedelta(seconds=3 * location.service_heartbeat_interval))):
+                    values['watchdog_grace_from'] = now
+                    grace = now
+                else:
+                    grace = location.watchdog_grace_from
+                last_seen = location.service_last_seen
+                reference = max(last_seen, grace) if last_seen and grace else last_seen or grace
+                limit = timedelta(seconds=location.service_heartbeat_interval
+                    * (location.service_heartbeat_misses + 1))
+                if grace and (not last_seen or last_seen < grace):
+                    limit = max(limit, STARTUP_GRACE)
+                if (reference and now - reference > limit
+                        and location.service_status != 'offline'):
+                    values['service_status'] = 'offline'
+                    notices.append({
+                            'type': 'service_down',
+                            'body': _('%(location)s (#%(id)s) · No heartbeat since %(time)s. '
+                                'The cameras are not being monitored.') % {
+                                'location': location.name, 'id': location.id,
+                                'time': local_time(last_seen or grace)},
+                            })
+                Location.write([location], values)
         cls._send(notices)
         return interval
 
